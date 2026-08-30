@@ -14,7 +14,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from src.models import ABERTOS, Opcao, StatusOpcao
+from src.models import ABERTOS, Opcao, RegistroObservacao, StatusOpcao
 
 # O prazo é por DIA, não por horário — a própria orientação é ligar em horários
 # diferentes a cada tentativa, então a hora exata do contato não deve gerar
@@ -175,14 +175,24 @@ class MotorCentral:
             f"({len(dias_apos)} dia(s) distinto(s), {len(opcao.tentativas_contato)} registro(s) no total)"
         )
 
-    def registrar_resposta(
-        self, opcao_id: str, aceitou: bool, agora: datetime, observacao: str = ""
-    ) -> list[str]:
+    def adicionar_observacao(self, opcao_id: str, autor: str, unidade: str, texto: str, agora: datetime) -> None:
+        """Append-only por design — não existe update nem delete aqui. Cada
+        nota fica marcada com quem gravou e de qual unidade, pra auditoria."""
+        opcao = self._buscar(opcao_id)
+        texto = texto.strip()
+        if not texto:
+            raise ValueError("A observação não pode ser vazia.")
+        opcao.observacoes.append(
+            RegistroObservacao(autor=autor or "desconhecido", unidade=unidade, texto=texto, timestamp=agora)
+        )
+        self.log_eventos.append(
+            f"{agora.isoformat()} — observação adicionada em {opcao_id} por {autor} ({unidade})"
+        )
+
+    def registrar_resposta(self, opcao_id: str, aceitou: bool, agora: datetime) -> list[str]:
         opcao = self._buscar(opcao_id)
         if opcao.status != StatusOpcao.CONTATADO:
             raise ValueError("Só é possível registrar resposta de quem já foi contatado.")
-        if observacao:
-            opcao.observacao = observacao
 
         chaves_afetadas: set[tuple[str, str, str]] = {(opcao.unidade, opcao.turno, opcao.grupamento)}
 

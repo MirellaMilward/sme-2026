@@ -5,10 +5,11 @@ Pensado para quem opera no balcão da creche, não para um analista de dados:
 - a fila aparece numerada (1º, 2º, 3º...), como uma fila de verdade;
 - o telefone de contato fica visível junto do nome — a ligação continua manual
   (é simulado nesta demo: dado real anonimizado não traz telefone, por LGPD);
-- a ação principal é botão, não formulário; observação é o único texto livre;
-- prazos são contados em DIAS, não em horário — a própria orientação é ligar
-  em horários diferentes a cada tentativa, então a hora exata não deve gerar
-  "atraso" artificial;
+- ações principais são botões coloridos por importância (primário = avança a
+  fila); observações vivem num popup dedicado, não competindo por espaço;
+- observações são APPEND-ONLY: uma vez gravada, nenhuma nota pode ser editada
+  ou apagada — fica o autor, a unidade e o horário de cada uma;
+- prazos são contados em DIAS, não em horário;
 - o motor é COMPARTILHADO entre todas as sessões/unidades (st.cache_resource);
 - identidade visual alinhada à Prefeitura do Rio / SME (azul-marinho + branco).
 """
@@ -25,12 +26,13 @@ import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
 from src.engine.queue_state import (
+    MotorCentral,
     dias_distintos_de_tentativa,
     dias_uteis_entre,
     proxima_tentativa_ate,
     recontato_atrasado,
 )
-from src.models import StatusOpcao
+from src.models import Opcao, StatusOpcao
 from src.shared_state import CAMINHO_DADOS_REAIS, obter_motor
 
 st.set_page_config(page_title="Fila Unidade | SME-Rio", layout="wide")
@@ -50,12 +52,12 @@ BADGE = {
 def badge_html(status: StatusOpcao) -> str:
     cor, rotulo = BADGE[status]
     return (
-        f'<span style="background:{cor};color:white;padding:3px 10px;'
-        f'border-radius:12px;font-size:0.85em;white-space:nowrap;">{rotulo}</span>'
+        f'<span style="background:{cor};color:white;padding:4px 12px;'
+        f'border-radius:12px;font-size:0.85em;white-space:nowrap;font-weight:600;">{rotulo}</span>'
     )
 
 
-def progresso_e_texto_prazo(opcao) -> tuple[float, str]:
+def progresso_e_texto_prazo(opcao: Opcao) -> tuple[float, str]:
     """Retorna (fração já decorrida do prazo, texto em DIAS — sem horário)."""
     if not opcao.prazo_limite or not opcao.timestamp_contato:
         return 0.0, ""
@@ -71,7 +73,34 @@ def progresso_e_texto_prazo(opcao) -> tuple[float, str]:
         return fracao, "Prazo esgotado — será cancelado na próxima atualização"
     if dias_restantes == 0:
         return fracao, f"Último dia para a família responder (vence hoje, {opcao.prazo_limite.strftime('%d/%m')})"
-    return fracao, f"Faltam {dias_restantes} dia(s) útil(eis) para a família responder (vence em {opcao.prazo_limite.strftime('%d/%m')})"
+    return fracao, f"Faltam {dias_restantes} dia(s) útil(eis) (vence em {opcao.prazo_limite.strftime('%d/%m')})"
+
+
+@st.dialog("Observações")
+def abrir_dialogo_observacoes(motor: MotorCentral, opcao: Opcao) -> None:
+    st.caption(f"Criança {opcao.aluno_anon} — histórico completo. Nenhuma nota pode ser editada ou apagada.")
+
+    if not opcao.observacoes:
+        st.info("Nenhuma observação registrada ainda.")
+    for registro in opcao.observacoes:
+        st.markdown(
+            f"**{registro.autor}** · {registro.unidade} · {registro.timestamp.strftime('%d/%m/%Y %H:%M')}"
+        )
+        st.markdown(registro.texto)
+        st.divider()
+
+    st.markdown("**Adicionar nova observação**")
+    texto = st.text_area(
+        "Texto da observação", key=f"novo_obs_{opcao.id}", label_visibility="collapsed",
+        placeholder="Ex.: família informou telefone novo — não altera o cadastro oficial",
+    )
+    if st.button("Adicionar", key=f"add_obs_{opcao.id}", type="primary"):
+        autor = st.session_state.get("autor_atual", "").strip() or "desconhecido"
+        try:
+            motor.adicionar_observacao(opcao.id, autor=autor, unidade=opcao.unidade, texto=texto, agora=datetime.now())
+            st.rerun()
+        except ValueError as erro:
+            st.warning(str(erro))
 
 
 # --- Cabeçalho no padrão visual da SME-Rio ---------------------------------
@@ -85,6 +114,11 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+st.sidebar.text_input(
+    "Seu nome (fica registrado nas observações)",
+    key="autor_atual",
+    help="Placeholder para a demo — em produção seria preenchido automaticamente pelo login institucional (SSO).",
+)
 st.sidebar.checkbox(
     "Usar processo real 2025 (em vez do exemplo didático)",
     key="usar_dado_real",
@@ -108,9 +142,11 @@ for aviso in motor.varrer_prazos_expirados(agora):
     st.toast(aviso)
 motor.sincronizar_se_necessario(agora, intervalo_minutos=INTERVALO_SINCRONIZACAO_MIN)
 
+col_unidade, col_atualizar = st.columns([4, 1.3])
 unidades = motor.unidades()
-unidade_selecionada = st.selectbox("Sua unidade", unidades)
-if st.button("Atualizar agora (forçar sincronização)"):
+unidade_selecionada = col_unidade.selectbox("Sua unidade", unidades)
+col_atualizar.markdown("<br>", unsafe_allow_html=True)
+if col_atualizar.button("Atualizar agora", use_container_width=True):
     motor.sincronizar_se_necessario(datetime.now(), intervalo_minutos=0)
     st.rerun()
 
@@ -137,25 +173,21 @@ with aba_fila:
         opcoes_ordenadas = fila.listar_ordenado()
 
         for posicao, opcao in enumerate(opcoes_ordenadas, start=1):
-            col_pos, col_info, col_status, col_acao = st.columns([0.5, 2.6, 1.8, 3.1])
+            col_pos, col_info, col_status, col_acao, col_obs = st.columns([0.5, 2.3, 1.7, 3.0, 1.1])
 
             col_pos.markdown(f"### {posicao}º")
 
             col_info.markdown(
                 f"**Criança {opcao.aluno_anon}**  \n"
                 f"Pontuação: {opcao.pontuacao}  \n"
-                f"Tel.: {opcao.telefone_contato or '—'}"
-            )
-            col_info.caption(
-                "Telefone simulado para fins de demonstração — o dado real anonimizado "
-                "não traz esse campo (LGPD); em produção viria do cadastro oficial (ICH)."
+                f"Tel.: {opcao.telefone_contato or '—'} *(simulado)*"
             )
 
             col_status.markdown(badge_html(opcao.status), unsafe_allow_html=True)
 
             with col_acao:
                 if opcao.status == StatusOpcao.SELECIONADO:
-                    if st.button("Marcar como contatado", key=f"contatar_{opcao.id}"):
+                    if st.button("📞 Marcar como contatado", key=f"contatar_{opcao.id}", type="primary", use_container_width=True):
                         motor.marcar_contatado(opcao.id, datetime.now())
                         st.rerun()
 
@@ -169,20 +201,20 @@ with aba_fila:
                     if recontato_atrasado(opcao, hoje):
                         st.error(
                             f"Recontato atrasado — última tentativa foi em {dias[-1].strftime('%d/%m')}. "
-                            "É obrigatório tentar de novo hoje (não cancela a vaga, mas fica registrado)."
+                            "Obrigatório tentar de novo hoje (não cancela a vaga, mas fica registrado)."
                         )
                     else:
                         prox = proxima_tentativa_ate(opcao)
                         st.caption(
-                            f"Tentativas: {len(dias)}/3 dias distintos ({n_registros} contato(s) registrado(s) "
-                            f"no total) — próximo dia obrigatório até {prox.strftime('%d/%m') if prox else '—'}"
+                            f"Tentativas: {len(dias)}/3 dias distintos ({n_registros} registro(s) no total) "
+                            f"— próximo dia obrigatório até {prox.strftime('%d/%m') if prox else '—'}"
                         )
 
                     ja_e_dia_contabilizado = hoje.date() in dias
                     limite_de_dias_atingido = len(dias) >= 3
                     if limite_de_dias_atingido and not ja_e_dia_contabilizado:
                         st.caption("Já houve tentativa em 3 dias distintos — só falta a resposta ou o prazo final vencer.")
-                    elif st.button("Registrar nova tentativa de contato hoje", key=f"tentativa_{opcao.id}"):
+                    elif st.button("☎️ Registrar nova tentativa hoje", key=f"tentativa_{opcao.id}", use_container_width=True):
                         try:
                             motor.registrar_nova_tentativa(opcao.id, hoje)
                         except ValueError as erro:
@@ -190,29 +222,19 @@ with aba_fila:
                         st.rerun()
 
                     sub_col1, sub_col2 = st.columns(2)
-                    if sub_col1.button("Aceitou", key=f"aceitou_{opcao.id}"):
-                        resultado = motor.registrar_resposta(
-                            opcao.id, aceitou=True, agora=datetime.now(),
-                            observacao=st.session_state.get(f"obs_{opcao.id}", ""),
-                        )
+                    if sub_col1.button("✅ Aceitou", key=f"aceitou_{opcao.id}", type="primary", use_container_width=True):
+                        resultado = motor.registrar_resposta(opcao.id, aceitou=True, agora=datetime.now())
                         if resultado and resultado[0].startswith("⚠️ CONFLITO"):
                             st.error(resultado[0])
                         st.rerun()
-                    if sub_col2.button("Não aceitou", key=f"recusou_{opcao.id}"):
-                        motor.registrar_resposta(
-                            opcao.id, aceitou=False, agora=datetime.now(),
-                            observacao=st.session_state.get(f"obs_{opcao.id}", ""),
-                        )
+                    if sub_col2.button("❌ Não aceitou", key=f"recusou_{opcao.id}", use_container_width=True):
+                        motor.registrar_resposta(opcao.id, aceitou=False, agora=datetime.now())
                         st.rerun()
 
-            if opcao.status in (StatusOpcao.SELECIONADO, StatusOpcao.CONTATADO):
-                st.text_input(
-                    f"Observação para {opcao.aluno_anon} (opcional — exceções, ex.: telefone novo informado pela família)",
-                    key=f"obs_{opcao.id}",
-                    value=opcao.observacao,
-                )
-            elif opcao.observacao:
-                st.caption(f"Obs.: {opcao.observacao}")
+            with col_obs:
+                st.markdown("<br>", unsafe_allow_html=True)
+                if st.button(f"🗒 Obs ({len(opcao.observacoes)})", key=f"obs_btn_{opcao.id}", use_container_width=True):
+                    abrir_dialogo_observacoes(motor, opcao)
 
 with aba_matriculados:
     st.subheader(f"Crianças confirmadas em {unidade_selecionada}")
@@ -225,8 +247,8 @@ with aba_matriculados:
         st.markdown(f"**{fila.grupamento} — {fila.turno}** ({len(matriculados)})")
         for opcao in matriculados:
             linha = f"- Criança {opcao.aluno_anon} — pontuação {opcao.pontuacao}"
-            if opcao.observacao:
-                linha += f" — obs: {opcao.observacao}"
+            if opcao.observacoes:
+                linha += f" — {len(opcao.observacoes)} observação(ões) registrada(s)"
             st.markdown(linha)
     if total_matriculados == 0:
         st.caption("Nenhuma matrícula confirmada ainda nesta unidade.")

@@ -211,6 +211,30 @@ def test_nao_pode_registrar_tentativa_sem_estar_em_contato():
         motor.registrar_nova_tentativa("A-2", datetime(2026, 8, 3, 9, 0))  # A-2 está em Lista de espera
 
 
+def test_observacoes_sao_append_only_com_autoria():
+    motor = construir_motor_exemplo()
+    t1 = datetime(2026, 8, 3, 9, 0)
+    t2 = datetime(2026, 8, 3, 14, 0)
+
+    motor.adicionar_observacao("A-1", autor="Maria", unidade="UNI-A", texto="Telefone novo: (21) 99999-0000", agora=t1)
+    motor.adicionar_observacao("A-1", autor="João", unidade="UNI-A", texto="Família confirmou por WhatsApp", agora=t2)
+
+    opcao = next(o for o in motor.fila_da_unidade("UNI-A") if o.id == "A-1")
+    assert len(opcao.observacoes) == 2
+    assert opcao.observacoes[0].autor == "Maria"
+    assert opcao.observacoes[0].texto == "Telefone novo: (21) 99999-0000"
+    assert opcao.observacoes[1].autor == "João"
+    # nada no motor permite editar ou remover uma observação já gravada
+    assert not hasattr(motor, "editar_observacao")
+    assert not hasattr(motor, "remover_observacao")
+
+
+def test_nao_permite_observacao_vazia():
+    motor = construir_motor_exemplo()
+    with pytest.raises(ValueError):
+        motor.adicionar_observacao("A-1", autor="Maria", unidade="UNI-A", texto="   ", agora=datetime(2026, 8, 3, 9, 0))
+
+
 def test_sincronizacao_respeita_intervalo_independente_de_reruns():
     motor = construir_motor_exemplo()
     t0 = datetime(2026, 8, 3, 9, 0)

@@ -33,6 +33,16 @@ class StatusOpcao(str, Enum):
 ABERTOS = (StatusOpcao.LISTA_DE_ESPERA, StatusOpcao.SELECIONADO, StatusOpcao.CONTATADO)
 
 
+@dataclass(frozen=True)
+class RegistroObservacao:
+    """Uma nota de auditoria — append-only por design: não existe método em
+    lugar nenhum do motor para editar ou apagar um registro já gravado."""
+    autor: str
+    unidade: str
+    texto: str
+    timestamp: datetime
+
+
 @dataclass
 class Opcao:
     id: str  # chave sintética: f"{prm_id}-{plm_id}-{ipl_id}-{opcao}"
@@ -50,7 +60,7 @@ class Opcao:
     prazo_limite: date | None = None  # DIA final (3 dias úteis do 1º contato) — não tem horário
     timestamp_resposta: datetime | None = None  # quando a opção saiu de CONTATADO (resposta ou expiração)
     tentativas_contato: list[datetime] = field(default_factory=list)  # uma por dia corrido é obrigatório
-    observacao: str = ""
+    observacoes: list[RegistroObservacao] = field(default_factory=list)  # append-only, nunca editado/apagado
     # Não existe nos dados anonimizados do hackathon (LGPD) — em produção viria
     # do cadastro oficial (ICH) no momento em que a unidade abre a ficha.
     telefone_contato: str | None = None

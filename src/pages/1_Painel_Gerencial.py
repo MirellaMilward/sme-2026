@@ -30,7 +30,7 @@ from src.models import StatusOpcao
 from src.shared_state import CAMINHO_DADOS_REAIS, obter_motor
 
 INTERVALO_SINCRONIZACAO_MIN = 30
-SENHA_PADRAO_DEMO = "sme2026"  # só para a demo — produção usaria SSO da Prefeitura
+SENHA_PADRAO_DEMO = "admin"  # só para a demo — produção usaria SSO da Prefeitura
 
 st.set_page_config(page_title="Painel Gerencial — SME-Rio", layout="wide")
 
