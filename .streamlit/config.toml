@@ -1,0 +1,7 @@
+[theme]
+# Paleta alinhada à identidade visual da Prefeitura do Rio / SME (azul-marinho + branco)
+primaryColor = "#0B3B60"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EAF1F8"
+textColor = "#10243D"
+font = "sans serif"
