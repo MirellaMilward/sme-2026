@@ -41,18 +41,21 @@ COR_MARINHO = "#0B3B60"
 
 BADGE = {
     StatusOpcao.LISTA_DE_ESPERA: ("#8A99A8", "Na fila"),
-    StatusOpcao.SELECIONADO: ("#1E8E4E", "Vaga aberta — ligar agora"),
+    StatusOpcao.SELECIONADO: ("#2E8B57", "Vaga aberta — ligar agora"),
     StatusOpcao.CONTATADO: ("#B8860B", "Aguardando resposta"),
-    StatusOpcao.CONFIRMADO: ("#0B3B60", "Confirmado"),
-    StatusOpcao.CANCELADO_NA_CONFIRMACAO: ("#5B7FA6", "Confirmou em outra unidade"),
-    StatusOpcao.CANCELADO_PELO_SISTEMA: ("#9AA5B1", "Cancelado"),
+    StatusOpcao.CONFIRMADO: ("#1B5E20", "Confirmado"),  # verde escuro — não confundir com o azul da marca
+    StatusOpcao.CANCELADO_NA_CONFIRMACAO: ("#5B7FA6", "Confirmou em outra unidade"),  # neutro: não é um problema
+    StatusOpcao.CANCELADO_PELO_SISTEMA: ("#EF9A9A", "Cancelado"),  # vermelho claro — cancelamento efetivo (recusa/prazo)
 }
+COR_TEXTO_CANCELADO_CLARO = "#7A1E1E"  # texto escuro sobre o vermelho claro, pra manter contraste/legibilidade
 
 
 def badge_html(status: StatusOpcao) -> str:
     cor, rotulo = BADGE[status]
+    # fundo claro (cancelamento) precisa de texto escuro pra manter contraste/legibilidade
+    cor_texto = COR_TEXTO_CANCELADO_CLARO if status == StatusOpcao.CANCELADO_PELO_SISTEMA else "white"
     return (
-        f'<span style="background:{cor};color:white;padding:4px 12px;'
+        f'<span style="background:{cor};color:{cor_texto};padding:4px 12px;'
         f'border-radius:12px;font-size:0.85em;white-space:nowrap;font-weight:600;">{rotulo}</span>'
     )
 
@@ -102,6 +105,22 @@ def abrir_dialogo_observacoes(motor: MotorCentral, opcao: Opcao) -> None:
         except ValueError as erro:
             st.warning(str(erro))
 
+
+# --- Botões compactos: o padrão do Streamlit é grande demais para uma tela
+# com várias ações lado a lado numa fila densa ---------------------------
+st.markdown(
+    """
+    <style>
+    div.stButton > button {
+        padding: 0.3rem 0.8rem;
+        font-size: 0.85rem;
+        min-height: 0;
+        line-height: 1.3;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 # --- Cabeçalho no padrão visual da SME-Rio ---------------------------------
 st.markdown(
@@ -187,7 +206,7 @@ with aba_fila:
 
             with col_acao:
                 if opcao.status == StatusOpcao.SELECIONADO:
-                    if st.button("📞 Marcar como contatado", key=f"contatar_{opcao.id}", type="primary", use_container_width=True):
+                    if st.button("📞 Marcar como contatado", key=f"contatar_{opcao.id}", type="primary"):
                         motor.marcar_contatado(opcao.id, datetime.now())
                         st.rerun()
 
@@ -214,7 +233,7 @@ with aba_fila:
                     limite_de_dias_atingido = len(dias) >= 3
                     if limite_de_dias_atingido and not ja_e_dia_contabilizado:
                         st.caption("Já houve tentativa em 3 dias distintos — só falta a resposta ou o prazo final vencer.")
-                    elif st.button("☎️ Registrar nova tentativa hoje", key=f"tentativa_{opcao.id}", use_container_width=True):
+                    elif st.button("☎️ Registrar nova tentativa hoje", key=f"tentativa_{opcao.id}"):
                         try:
                             motor.registrar_nova_tentativa(opcao.id, hoje)
                         except ValueError as erro:
@@ -222,12 +241,12 @@ with aba_fila:
                         st.rerun()
 
                     sub_col1, sub_col2 = st.columns(2)
-                    if sub_col1.button("✅ Aceitou", key=f"aceitou_{opcao.id}", type="primary", use_container_width=True):
+                    if sub_col1.button("✅ Aceitou", key=f"aceitou_{opcao.id}", type="primary"):
                         resultado = motor.registrar_resposta(opcao.id, aceitou=True, agora=datetime.now())
                         if resultado and resultado[0].startswith("⚠️ CONFLITO"):
                             st.error(resultado[0])
                         st.rerun()
-                    if sub_col2.button("❌ Não aceitou", key=f"recusou_{opcao.id}", use_container_width=True):
+                    if sub_col2.button("❌ Não aceitou", key=f"recusou_{opcao.id}"):
                         motor.registrar_resposta(opcao.id, aceitou=False, agora=datetime.now())
                         st.rerun()
 
