@@ -25,7 +25,7 @@ from datetime import datetime
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
-from src.auth import exigir_login
+from src.auth import exigir_login, usuario_logado
 from src.engine.queue_state import (
     MotorCentral,
     dias_distintos_de_tentativa,
@@ -81,7 +81,7 @@ def progresso_e_texto_prazo(opcao: Opcao) -> tuple[float, str]:
 
 
 @st.dialog("Observações")
-def abrir_dialogo_observacoes(motor: MotorCentral, opcao: Opcao) -> None:
+def abrir_dialogo_observacoes(motor: MotorCentral, opcao: Opcao, autor: str) -> None:
     st.caption(f"Criança {opcao.aluno_anon} — histórico completo. Nenhuma nota pode ser editada ou apagada.")
 
     if not opcao.observacoes:
@@ -99,7 +99,6 @@ def abrir_dialogo_observacoes(motor: MotorCentral, opcao: Opcao) -> None:
         placeholder="Ex.: família informou telefone novo — não altera o cadastro oficial",
     )
     if st.button("Adicionar", key=f"add_obs_{opcao.id}", type="primary"):
-        autor = st.session_state.get("autor_atual", "").strip() or "desconhecido"
         try:
             motor.adicionar_observacao(opcao.id, autor=autor, unidade=opcao.unidade, texto=texto, agora=datetime.now())
             st.rerun()
@@ -134,11 +133,15 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-st.sidebar.text_input(
-    "Seu nome (fica registrado nas observações)",
-    key="autor_atual",
-    help="Placeholder para a demo — em produção seria preenchido automaticamente pelo login institucional (SSO).",
+painel_escolhido = st.pills(
+    "Qual painel você quer acessar?",
+    ["Painel da Unidade", "Painel Gerencial"],
+    default="Painel da Unidade",
+    key="painel_escolhido",
 )
+if painel_escolhido == "Painel Gerencial":
+    st.switch_page("pages/1_Painel_Gerencial.py")
+
 st.sidebar.checkbox(
     "Usar processo real 2025 (em vez do exemplo didático)",
     key="usar_dado_real",
@@ -164,14 +167,20 @@ motor.sincronizar_se_necessario(agora, intervalo_minutos=INTERVALO_SINCRONIZACAO
 
 col_unidade, col_atualizar = st.columns([4, 1.3])
 unidades = motor.unidades()
-unidade_selecionada = col_unidade.selectbox("Sua unidade", unidades)
-
-exigir_login(f"acesso_unidade__{unidade_selecionada}", titulo=f"Login — {unidade_selecionada}")
-
+unidade_selecionada = col_unidade.selectbox(
+    "Sua unidade", unidades, index=None, placeholder="Selecione a unidade..."
+)
 col_atualizar.markdown("<br>", unsafe_allow_html=True)
 if col_atualizar.button("Atualizar agora", use_container_width=True):
     motor.sincronizar_se_necessario(datetime.now(), intervalo_minutos=0)
     st.rerun()
+
+if not unidade_selecionada:
+    st.info("Selecione a unidade acima para continuar.")
+    st.stop()
+
+chave_login_unidade = f"acesso_unidade__{unidade_selecionada}"
+exigir_login(chave_login_unidade, titulo=f"Login — {unidade_selecionada}")
 
 ultima = motor.ultima_sincronizacao
 st.caption(
@@ -273,7 +282,7 @@ if modo_visualizacao == "Fila de convocação" and turma_selecionada:
         with col_obs:
             st.markdown("<br>", unsafe_allow_html=True)
             if st.button(f"🗒 Obs ({len(opcao.observacoes)})", key=f"obs_btn_{opcao.id}", use_container_width=True):
-                abrir_dialogo_observacoes(motor, opcao)
+                abrir_dialogo_observacoes(motor, opcao, autor=usuario_logado(chave_login_unidade))
 
 elif modo_visualizacao == "Já matriculados nesta unidade" and turma_selecionada:
     fila = fila_por_rotulo[turma_selecionada]

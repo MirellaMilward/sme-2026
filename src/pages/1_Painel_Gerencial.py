@@ -47,6 +47,15 @@ st.markdown(
 )
 
 
+painel_escolhido = st.pills(
+    "Qual painel você quer acessar?",
+    ["Painel da Unidade", "Painel Gerencial"],
+    default="Painel Gerencial",
+    key="painel_escolhido_gerencial",
+)
+if painel_escolhido == "Painel da Unidade":
+    st.switch_page("Fila_Unidade.py")
+
 exigir_login("acesso_painel_gerencial", titulo="Login — Painel Gerencial")
 
 st.sidebar.checkbox(

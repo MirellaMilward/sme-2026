@@ -39,9 +39,16 @@ def exigir_login(chave_sessao: str, titulo: str) -> None:
         if st.button("Entrar", type="primary", key=f"{chave_sessao}__entrar"):
             if _credenciais_validas().get(login) == senha:
                 st.session_state[chave_sessao] = True
+                st.session_state[f"{chave_sessao}__usuario"] = login
                 st.rerun()
             else:
                 st.error("Usuário ou senha incorretos.")
 
     _dialogo_login()
     st.stop()
+
+
+def usuario_logado(chave_sessao: str) -> str:
+    """O usuário que autenticou nessa mesma `chave_sessao` — usado como
+    autoria automática (ex.: em observações), sem pedir o nome de novo."""
+    return st.session_state.get(f"{chave_sessao}__usuario", "desconhecido")
