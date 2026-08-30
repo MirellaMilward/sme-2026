@@ -175,102 +175,113 @@ st.caption(
     f"· próxima automática em até {INTERVALO_SINCRONIZACAO_MIN} min"
 )
 
-aba_fila, aba_matriculados = st.tabs(["Fila de convocação", "Já matriculados nesta unidade"])
+modo_visualizacao = st.pills(
+    "Visualização",
+    ["Fila de convocação", "Já matriculados nesta unidade"],
+    default="Fila de convocação",
+    key="modo_visualizacao",
+)
 
 filas = motor.filas_da_unidade(unidade_selecionada)
+rotulos_turma = [f"{fila.grupamento} · {fila.turno}" for fila in filas]
+fila_por_rotulo = {f"{fila.grupamento} · {fila.turno}": fila for fila in filas}
 
-with aba_fila:
-    if not filas:
-        st.info("Esta unidade não tem fila registrada neste processo.")
+turma_selecionada = None
+if rotulos_turma:
+    turma_selecionada = st.pills(
+        "Turma",
+        rotulos_turma,
+        default=rotulos_turma[0],
+        key=f"turma_selecionada_{unidade_selecionada}",
+    )
 
-    for fila in filas:
-        ocupadas = fila.vagas_ocupadas()
-        st.divider()
-        st.subheader(f"{fila.grupamento} — {fila.turno}")
-        st.caption(f"{ocupadas} de {fila.vagas_disponiveis} vaga(s) preenchida(s) neste processo")
+if not filas:
+    st.info("Esta unidade não tem fila registrada neste processo.")
+elif turma_selecionada is None:
+    st.info("Selecione uma turma acima para ver a fila.")
 
-        opcoes_ordenadas = fila.listar_ordenado()
+if modo_visualizacao == "Fila de convocação" and turma_selecionada:
+    fila = fila_por_rotulo[turma_selecionada]
+    ocupadas = fila.vagas_ocupadas()
+    st.caption(f"{ocupadas} de {fila.vagas_disponiveis} vaga(s) preenchida(s) neste processo")
 
-        for posicao, opcao in enumerate(opcoes_ordenadas, start=1):
-            col_pos, col_info, col_status, col_acao, col_obs = st.columns([0.5, 2.3, 1.7, 3.0, 1.1])
+    opcoes_ordenadas = fila.listar_ordenado()
 
-            col_pos.markdown(f"### {posicao}º")
+    for posicao, opcao in enumerate(opcoes_ordenadas, start=1):
+        col_pos, col_info, col_status, col_acao, col_obs = st.columns([0.5, 2.3, 1.7, 3.0, 1.1])
 
-            col_info.markdown(
-                f"**Criança {opcao.aluno_anon}**  \n"
-                f"Pontuação: {opcao.pontuacao}  \n"
-                f"Tel.: {opcao.telefone_contato or '—'} *(simulado)*"
-            )
+        col_pos.markdown(f"### {posicao}º")
 
-            col_status.markdown(badge_html(opcao.status), unsafe_allow_html=True)
+        col_info.markdown(
+            f"**Criança {opcao.aluno_anon}**  \n"
+            f"Pontuação: {opcao.pontuacao}  \n"
+            f"Tel.: {opcao.telefone_contato or '—'} *(simulado)*"
+        )
 
-            with col_acao:
-                if opcao.status == StatusOpcao.SELECIONADO:
-                    if st.button("📞 Marcar como contatado", key=f"contatar_{opcao.id}", type="primary"):
-                        motor.marcar_contatado(opcao.id, datetime.now())
-                        st.rerun()
+        col_status.markdown(badge_html(opcao.status), unsafe_allow_html=True)
 
-                elif opcao.status == StatusOpcao.CONTATADO:
-                    fracao, texto_restante = progresso_e_texto_prazo(opcao)
-                    st.progress(fracao, text=texto_restante)
+        with col_acao:
+            if opcao.status == StatusOpcao.SELECIONADO:
+                if st.button("📞 Marcar como contatado", key=f"contatar_{opcao.id}", type="primary"):
+                    motor.marcar_contatado(opcao.id, datetime.now())
+                    st.rerun()
 
-                    n_registros = len(opcao.tentativas_contato)
-                    dias = dias_distintos_de_tentativa(opcao)
-                    hoje = datetime.now()
-                    if recontato_atrasado(opcao, hoje):
-                        st.error(
-                            f"Recontato atrasado — última tentativa foi em {dias[-1].strftime('%d/%m')}. "
-                            "Obrigatório tentar de novo hoje (não cancela a vaga, mas fica registrado)."
-                        )
-                    else:
-                        prox = proxima_tentativa_ate(opcao)
-                        st.caption(
-                            f"Tentativas: {len(dias)}/3 dias distintos ({n_registros} registro(s) no total) "
-                            f"— próximo dia obrigatório até {prox.strftime('%d/%m') if prox else '—'}"
-                        )
+            elif opcao.status == StatusOpcao.CONTATADO:
+                fracao, texto_restante = progresso_e_texto_prazo(opcao)
+                st.progress(fracao, text=texto_restante)
 
-                    ja_e_dia_contabilizado = hoje.date() in dias
-                    limite_de_dias_atingido = len(dias) >= 3
-                    if limite_de_dias_atingido and not ja_e_dia_contabilizado:
-                        st.caption("Já houve tentativa em 3 dias distintos — só falta a resposta ou o prazo final vencer.")
-                    elif st.button("☎️ Registrar nova tentativa hoje", key=f"tentativa_{opcao.id}"):
-                        try:
-                            motor.registrar_nova_tentativa(opcao.id, hoje)
-                        except ValueError as erro:
-                            st.warning(str(erro))
-                        st.rerun()
+                n_registros = len(opcao.tentativas_contato)
+                dias = dias_distintos_de_tentativa(opcao)
+                hoje = datetime.now()
+                if recontato_atrasado(opcao, hoje):
+                    st.error(
+                        f"Recontato atrasado — última tentativa foi em {dias[-1].strftime('%d/%m')}. "
+                        "Obrigatório tentar de novo hoje (não cancela a vaga, mas fica registrado)."
+                    )
+                else:
+                    prox = proxima_tentativa_ate(opcao)
+                    st.caption(
+                        f"Tentativas: {len(dias)}/3 dias distintos ({n_registros} registro(s) no total) "
+                        f"— próximo dia obrigatório até {prox.strftime('%d/%m') if prox else '—'}"
+                    )
 
-                    sub_col1, sub_col2 = st.columns(2)
-                    if sub_col1.button("✅ Aceitou", key=f"aceitou_{opcao.id}", type="primary"):
-                        resultado = motor.registrar_resposta(opcao.id, aceitou=True, agora=datetime.now())
-                        if resultado and resultado[0].startswith("⚠️ CONFLITO"):
-                            st.error(resultado[0])
-                        st.rerun()
-                    if sub_col2.button("❌ Não aceitou", key=f"recusou_{opcao.id}"):
-                        motor.registrar_resposta(opcao.id, aceitou=False, agora=datetime.now())
-                        st.rerun()
+                ja_e_dia_contabilizado = hoje.date() in dias
+                limite_de_dias_atingido = len(dias) >= 3
+                if limite_de_dias_atingido and not ja_e_dia_contabilizado:
+                    st.caption("Já houve tentativa em 3 dias distintos — só falta a resposta ou o prazo final vencer.")
+                elif st.button("☎️ Registrar nova tentativa hoje", key=f"tentativa_{opcao.id}"):
+                    try:
+                        motor.registrar_nova_tentativa(opcao.id, hoje)
+                    except ValueError as erro:
+                        st.warning(str(erro))
+                    st.rerun()
 
-            with col_obs:
-                st.markdown("<br>", unsafe_allow_html=True)
-                if st.button(f"🗒 Obs ({len(opcao.observacoes)})", key=f"obs_btn_{opcao.id}", use_container_width=True):
-                    abrir_dialogo_observacoes(motor, opcao)
+                sub_col1, sub_col2 = st.columns(2)
+                if sub_col1.button("✅ Aceitou", key=f"aceitou_{opcao.id}", type="primary"):
+                    resultado = motor.registrar_resposta(opcao.id, aceitou=True, agora=datetime.now())
+                    if resultado and resultado[0].startswith("⚠️ CONFLITO"):
+                        st.error(resultado[0])
+                    st.rerun()
+                if sub_col2.button("❌ Não aceitou", key=f"recusou_{opcao.id}"):
+                    motor.registrar_resposta(opcao.id, aceitou=False, agora=datetime.now())
+                    st.rerun()
 
-with aba_matriculados:
-    st.subheader(f"Crianças confirmadas em {unidade_selecionada}")
-    total_matriculados = 0
-    for fila in filas:
-        matriculados = [o for o in fila.opcoes if o.status == StatusOpcao.CONFIRMADO]
-        if not matriculados:
-            continue
-        total_matriculados += len(matriculados)
-        st.markdown(f"**{fila.grupamento} — {fila.turno}** ({len(matriculados)})")
-        for opcao in matriculados:
-            linha = f"- Criança {opcao.aluno_anon} — pontuação {opcao.pontuacao}"
-            if opcao.observacoes:
-                linha += f" — {len(opcao.observacoes)} observação(ões) registrada(s)"
-            st.markdown(linha)
-    if total_matriculados == 0:
-        st.caption("Nenhuma matrícula confirmada ainda nesta unidade.")
+        with col_obs:
+            st.markdown("<br>", unsafe_allow_html=True)
+            if st.button(f"🗒 Obs ({len(opcao.observacoes)})", key=f"obs_btn_{opcao.id}", use_container_width=True):
+                abrir_dialogo_observacoes(motor, opcao)
+
+elif modo_visualizacao == "Já matriculados nesta unidade" and turma_selecionada:
+    fila = fila_por_rotulo[turma_selecionada]
+    matriculados = [o for o in fila.opcoes if o.status == StatusOpcao.CONFIRMADO]
+    st.subheader(f"Crianças confirmadas — {fila.grupamento} · {fila.turno}")
+    if not matriculados:
+        st.caption("Nenhuma matrícula confirmada ainda nesta turma.")
+    for opcao in matriculados:
+        linha = f"- Criança {opcao.aluno_anon} — pontuação {opcao.pontuacao}"
+        if opcao.observacoes:
+            linha += f" — {len(opcao.observacoes)} observação(ões) registrada(s)"
+        st.markdown(linha)
 
 with st.expander("Log do motor central (auditoria)"):
     for linha in motor.log_eventos[-40:]:
