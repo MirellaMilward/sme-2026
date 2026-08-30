@@ -25,12 +25,12 @@ import pandas as pd
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
+from src.auth import exigir_login
 from src.engine.queue_state import recontato_atrasado
 from src.models import StatusOpcao
 from src.shared_state import CAMINHO_DADOS_REAIS, obter_motor
 
 INTERVALO_SINCRONIZACAO_MIN = 30
-SENHA_PADRAO_DEMO = "admin"  # só para a demo — produção usaria SSO da Prefeitura
 
 st.set_page_config(page_title="Painel Gerencial — SME-Rio", layout="wide")
 
@@ -47,29 +47,7 @@ st.markdown(
 )
 
 
-def _exigir_acesso() -> None:
-    if st.session_state.get("acesso_painel_gerencial"):
-        return
-    st.subheader("Acesso restrito")
-    st.caption(
-        "Este painel é destinado à gestão da SME/CRE. Nesta demo o acesso é por senha simples "
-        "— em produção seria integrado ao login institucional (SSO) da Prefeitura, não uma senha fixa."
-    )
-    senha = st.text_input("Senha de acesso", type="password", key="senha_painel_gerencial")
-    if st.button("Entrar"):
-        try:
-            senha_correta = st.secrets.get("senha_painel_gerencial", SENHA_PADRAO_DEMO)
-        except Exception:
-            senha_correta = SENHA_PADRAO_DEMO
-        if senha == senha_correta:
-            st.session_state["acesso_painel_gerencial"] = True
-            st.rerun()
-        else:
-            st.error("Senha incorreta.")
-    st.stop()
-
-
-_exigir_acesso()
+exigir_login("acesso_painel_gerencial", titulo="Login — Painel Gerencial")
 
 st.sidebar.checkbox(
     "Usar processo real 2025 (em vez do exemplo didático)",

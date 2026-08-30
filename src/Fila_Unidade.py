@@ -25,6 +25,7 @@ from datetime import datetime
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
+from src.auth import exigir_login
 from src.engine.queue_state import (
     MotorCentral,
     dias_distintos_de_tentativa,
@@ -164,6 +165,9 @@ motor.sincronizar_se_necessario(agora, intervalo_minutos=INTERVALO_SINCRONIZACAO
 col_unidade, col_atualizar = st.columns([4, 1.3])
 unidades = motor.unidades()
 unidade_selecionada = col_unidade.selectbox("Sua unidade", unidades)
+
+exigir_login(f"acesso_unidade__{unidade_selecionada}", titulo=f"Login — {unidade_selecionada}")
+
 col_atualizar.markdown("<br>", unsafe_allow_html=True)
 if col_atualizar.button("Atualizar agora", use_container_width=True):
     motor.sincronizar_se_necessario(datetime.now(), intervalo_minutos=0)
