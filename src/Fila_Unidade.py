@@ -35,10 +35,9 @@ from src.engine.queue_state import (
 )
 from src.models import Opcao, StatusOpcao
 from src.shared_state import CAMINHO_DADOS_REAIS, obter_motor
+from src.ui import cabecalho
 
 st.set_page_config(page_title="Fila Unidade | SME-Rio", layout="wide")
-
-COR_MARINHO = "#0B3B60"
 
 BADGE = {
     StatusOpcao.LISTA_DE_ESPERA: ("#8A99A8", "Na fila"),
@@ -122,16 +121,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# --- Cabeçalho no padrão visual da SME-Rio ---------------------------------
-st.markdown(
-    f"""
-    <div style="background:{COR_MARINHO};padding:14px 20px;border-radius:6px;margin-bottom:18px;">
-        <span style="color:white;font-size:1.4em;font-weight:600;">Prefeitura do Rio · Educação</span>
-        <br><span style="color:#C9D9E8;font-size:0.95em;">Fila Unidade — Inscrição Creche</span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+cabecalho("Fila Unidade — Inscrição Creche")
 
 painel_escolhido = st.pills(
     "Qual painel você quer acessar?",

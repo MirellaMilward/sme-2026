@@ -29,22 +29,13 @@ from src.auth import exigir_login
 from src.engine.queue_state import recontato_atrasado
 from src.models import StatusOpcao
 from src.shared_state import CAMINHO_DADOS_REAIS, obter_motor
+from src.ui import cabecalho
 
 INTERVALO_SINCRONIZACAO_MIN = 30
 
 st.set_page_config(page_title="Painel Gerencial — SME-Rio", layout="wide")
 
-COR_MARINHO = "#0B3B60"
-
-st.markdown(
-    f"""
-    <div style="background:{COR_MARINHO};padding:14px 20px;border-radius:6px;margin-bottom:18px;">
-        <span style="color:white;font-size:1.4em;font-weight:600;">Prefeitura do Rio · Educação</span>
-        <br><span style="color:#C9D9E8;font-size:0.95em;">Painel Gerencial — Inscrição Creche</span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+cabecalho("Painel Gerencial — Inscrição Creche")
 
 
 painel_escolhido = st.pills(
