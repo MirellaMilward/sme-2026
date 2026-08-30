@@ -47,6 +47,10 @@ def _carregar_query_a(caminho_base: Path, ano: int, unidades: list[str] | None) 
     if unidades:
         df = df[df["unidade"].astype(str).isin(unidades)]
     df["data_criacao"] = pd.to_datetime(df["data_criacao"])
+    # dado real vem com espaço sobrando em alguns valores (ex.: "Maternal II ")
+    # — sem isso, vira um grupamento "diferente" por acidente de digitação na origem.
+    for coluna in ("grupamento", "horario", "nome_unidade"):
+        df[coluna] = df[coluna].str.strip()
     return df
 
 

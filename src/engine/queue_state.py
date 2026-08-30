@@ -14,12 +14,17 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
+from src.feriados import dia_nao_util
 from src.models import ABERTOS, Opcao, RegistroObservacao, StatusOpcao
 
 # O prazo é por DIA, não por horário — a própria orientação é ligar em horários
 # diferentes a cada tentativa, então a hora exata do contato não deve gerar
 # "atraso" artificial. Toda comparação de prazo aqui é feita em granularidade
 # de dia (.date()), nunca de datetime completo.
+#
+# "Dia útil" aqui pula sábado, domingo, feriado nacional, o feriado municipal
+# do Rio e pontos facultativos do funcionalismo municipal (ver src/feriados.py
+# — este último é mantido manualmente, não existe fonte aberta pra isso).
 
 
 def adicionar_dias_uteis(inicio: date, dias: int) -> date:
@@ -27,7 +32,7 @@ def adicionar_dias_uteis(inicio: date, dias: int) -> date:
     adicionados = 0
     while adicionados < dias:
         atual += timedelta(days=1)
-        if atual.weekday() < 5:  # 0=segunda ... 6=domingo
+        if not dia_nao_util(atual):
             adicionados += 1
     return atual
 
@@ -40,7 +45,7 @@ def dias_uteis_entre(inicio: date, fim: date) -> int:
     atual = inicio
     while atual < fim:
         atual += timedelta(days=1)
-        if atual.weekday() < 5:
+        if not dia_nao_util(atual):
             dias += 1
     return dias
 
